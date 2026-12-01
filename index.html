@@ -66,7 +66,8 @@
   .res.muted{color:var(--muted);cursor:default;font-size:13px;padding:14px}
 
   /* ---------- fabs ---------- */
-  .fabs{position:absolute;left:10px;bottom:22px;z-index:900;display:flex;flex-direction:column;gap:9px}
+  .fabs{position:absolute;right:10px;bottom:22px;z-index:900;display:flex;flex-direction:column;gap:9px}
+  @media (max-width:720px){ body.sheet-open .fabs{display:none} }
   .fab{width:46px;height:46px;border-radius:14px;background:var(--panel);border:1px solid var(--line);
        color:var(--txt);display:flex;align-items:center;justify-content:center;cursor:pointer;
        box-shadow:var(--shadow);backdrop-filter:blur(8px)}
@@ -79,7 +80,7 @@
          box-shadow:var(--shadow);display:none;flex-direction:column;overflow:hidden}
   .sheet.on{display:flex}
   @media (min-width:721px){
-    .sheet{top:104px;left:10px;width:360px;max-height:calc(100% - 130px);border-radius:16px}
+    .sheet{top:104px;left:10px;width:360px;max-height:calc(100% - 196px);border-radius:16px}
   }
   @media (max-width:720px){
     .sheet{left:0;right:0;bottom:0;border-radius:18px 18px 0 0;max-height:66%}
@@ -378,12 +379,14 @@
 
   function openSheet(){
     sheet.classList.add('on');
+    document.body.classList.add('sheet-open');
     document.getElementById('btnRoute').classList.add('on');
     if(dir.from && !fromEl.value) fromEl.value = dir.from.name || '';
     if(dir.to && !toEl.value) toEl.value = dir.to.name || '';
   }
   function closeSheet(){
     sheet.classList.remove('on');
+    document.body.classList.remove('sheet-open');
     document.getElementById('btnRoute').classList.remove('on');
   }
   document.getElementById('btnRoute').addEventListener('click', function(){
@@ -441,6 +444,7 @@
     var m = MOD[step.maneuver && step.maneuver.modifier] || '';
     var road = step.name ? ('على ' + step.name) : '';
     if(step.maneuver && step.maneuver.type === 'arrive') return 'وصلت للوجهة';
+    if(step.maneuver && step.maneuver.type === 'turn' && step.maneuver.modifier === 'straight') return ('كمّل على طول' + (road ? ' ' + road : ''));
     return (t + ' ' + m + (road ? ' ' + road : '')).replace(/\s+/g,' ').trim();
   }
 
