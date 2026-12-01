@@ -551,56 +551,51 @@
 
   /* ---------------- nearby categories (Overpass, free) ---------------- */
   var CATS = [
-    { key:'restaurant', label:'مطاعم', emoji:'🍽' },
-    { key:'cafe', label:'مقاهي', emoji:'☕' },
-    { key:'pharmacy', label:'صيدليات', emoji:'💊' },
-    { key:'fuel', label:'بنزين', emoji:'⛽' },
-    { key:'hospital', label:'مستشفيات', emoji:'🏥' },
-    { key:'supermarket', label:'سوبر ماركت', emoji:'🛒' },
-    { key:'atm', label:'ATM', emoji:'🏧' },
-    { key:'hotel', label:'فنادق', emoji:'🛏' }
+    { term:'restaurant', label:'مطاعم', emoji:'\ud83c\udf7d' },
+    { term:'cafe', label:'مقاهي', emoji:'\u2615' },
+    { term:'pharmacy', label:'صيدليات', emoji:'\ud83d\udc8a' },
+    { term:'fuel station', label:'بنزين', emoji:'\u26fd' },
+    { term:'hospital', label:'مستشفيات', emoji:'\ud83c\udfe5' },
+    { term:'supermarket', label:'سوبر ماركت', emoji:'\ud83d\uded2' },
+    { term:'atm', label:'ATM', emoji:'\ud83c\udfe7' },
+    { term:'hotel', label:'فنادق', emoji:'\ud83d\udecf' }
   ];
   var activeCat = null;
   chipsEl.innerHTML = CATS.map(function(c){
-    return '<button class="chip" data-k="' + c.key + '"><span>' + c.emoji + '</span>' + c.label + '</button>';
+    return '<button class="chip" data-t="' + c.term + '"><span>' + c.emoji + '</span>' + c.label + '</button>';
   }).join('');
   Array.prototype.forEach.call(chipsEl.querySelectorAll('.chip'), function(chip){
     chip.addEventListener('click', function(){
-      var k = chip.getAttribute('data-k');
-      if(activeCat === k){ activeCat = null; chip.classList.remove('on'); poiLayer.clearLayers(); return; }
-      activeCat = k;
+      var t = chip.getAttribute('data-t');
+      if(activeCat === t){ activeCat = null; chip.classList.remove('on'); poiLayer.clearLayers(); return; }
+      activeCat = t;
       Array.prototype.forEach.call(chipsEl.querySelectorAll('.chip'), function(c){ c.classList.remove('on'); });
       chip.classList.add('on');
-      loadCat(k, chip.textContent.trim());
+      var cat = CATS.filter(function(c){ return c.term === t; })[0];
+      loadCat(cat.term, cat.label, cat.emoji);
     });
   });
 
-  function loadCat(key, label){
-    if(map.getZoom() < 12){
-      toast('قرّب الخريطة على المنطقة الأول (زوم 12 أو أكتر) وبعدين اختار ' + label);
+  function loadCat(term, label, emoji){
+    if(map.getZoom() < 13){
+      toast('قرّب الخريطة على المنطقة الأول (زوم 13 أو أكتر) وبعدين اختار ' + label);
       return;
     }
     poiLayer.clearLayers();
     var b = map.getBounds();
-    var bbox = [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()].map(function(n){ return n.toFixed(5); }).join(',');
-    var query = '[out:json][timeout:25];(node["amenity"="' + key + '"](' + bbox + ');way["amenity"="' + key + '"](' + bbox + '););out center 60;';
+    var vb = [b.getWest(), b.getNorth(), b.getEast(), b.getSouth()].map(function(n){ return n.toFixed(5); }).join(',');
+    var url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=40&accept-language=ar&bounded=1&viewbox=' + vb + '&q=' + encodeURIComponent(term);
     toast('بدوّر على ' + label + '…');
-    fetch('https://overpass-api.de/api/interpreter', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: 'data=' + encodeURIComponent(query)
-    }).then(function(r){ return r.json(); }).then(function(d){
-      var els = (d.elements || []).filter(function(el){ return el.lat || (el.center && el.center.lat); });
-      if(!els.length){ toast('مفيش ' + label + ' في المنطقة دي'); return; }
-      els.forEach(function(el){
-        var lat = el.lat || el.center.lat, lon = el.lon || el.center.lon;
-        var t = el.tags || {};
-        var name = t['name:ar'] || t.name || label;
-        var extra = [];
-        if(t.opening_hours) extra.push('المواعيد: ' + t.opening_hours);
-        if(t.phone) extra.push('ت: ' + t.phone);
-        var mk = L.marker([lat, lon], { icon: poiIcon(CATS.filter(function(c){ return c.key === key; })[0].emoji) }).addTo(poiLayer);
-        mk.bindPopup('<b>' + esc(name) + '</b>' + (extra.length ? '<br><span style="color:#93a1b3;font-size:12px">' + esc(extra.join(' · ')) + '</span>' : '')
+    fetch(url, { headers: { 'Accept': 'application/json' } }).then(function(r){ return r.json(); }).then(function(rows){
+      if(!rows || !rows.length){ toast('مفيش ' + label + ' في المنطقة دي. جرّب تحرك الخريطة أو تقرّب أكتر.'); return; }
+      var added = 0;
+      rows.forEach(function(d){
+        var lat = parseFloat(d.lat), lon = parseFloat(d.lon);
+        if(isNaN(lat) || isNaN(lon)) return;
+        var name = d.name || (d.display_name || '').split(',')[0];
+        var addr = (d.display_name || '').split(',').slice(1, 3).join(', ');
+        var mk = L.marker([lat, lon], { icon: poiIcon(emoji) }).addTo(poiLayer);
+        mk.bindPopup('<b>' + esc(name) + '</b>' + (addr ? '<br><span style="color:#93a1b3;font-size:12px">' + esc(addr) + '</span>' : '')
           + '<br><a class="pop-a" data-route="to">الاتجاهات لهنا</a>');
         mk.on('popupopen', function(ev){
           var el2 = ev.popup.getElement(); if(!el2) return;
@@ -610,8 +605,9 @@
             openSheet(); map.closePopup();
           });
         });
+        added++;
       });
-      toast(els.length + ' ' + label + ' على الخريطة');
+      toast(added + ' ' + label + ' على الخريطة');
     }).catch(function(){
       toast('خدمة الأماكن القريبة مش رادة دلوقتي. جرّب تاني.');
     });
